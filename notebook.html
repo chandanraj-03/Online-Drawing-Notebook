@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stylus Notepad - With Eraser</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: system-ui, -apple-system, sans-serif;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+            background-color: #d1d5db;
+        }
+
+        /* Toolbar Styling */
+        .toolbar {
+            padding: 10px 15px;
+            background: #ffffff;
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            z-index: 10;
+            flex-wrap: wrap;
+        }
+
+        .toolbar-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            border-right: 1px solid #ccc;
+            padding-right: 15px;
+        }
+
+        .toolbar-group:last-child {
+            border-right: none;
+        }
+
+        button, select, input[type="file"]::file-selector-button {
+            padding: 6px 12px;
+            background-color: #007bff;
+            color: white;
+            border: 1px solid transparent;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+        
+        select {
+            background-color: #f8f9fa;
+            color: #333;
+            border: 1px solid #ccc;
+        }
+
+        button:hover, input[type="file"]::file-selector-button:hover {
+            background-color: #0056b3;
+        }
+
+        /* Button Colors */
+        .btn-success { background-color: #28a745; }
+        .btn-success:hover { background-color: #218838; }
+        
+        .btn-secondary { background-color: #6c757d; }
+        .btn-secondary:hover { background-color: #5a6268; }
+
+        .btn-warning { background-color: #ffc107; color: #000; }
+        .btn-warning:hover { background-color: #e0a800; }
+
+        /* Tool Active States */
+        .btn-tool { background-color: #e9ecef; color: #333; border: 1px solid #ccc; }
+        .btn-tool:hover { background-color: #d3d9df; }
+        .btn-tool.active { background-color: #007bff; color: white; border-color: #0056b3; box-shadow: inset 0 2px 4px rgba(0,0,0,0.2); }
+
+        /* Workspace and Page Layout */
+        .workspace {
+            flex-grow: 1;
+            padding: 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 30px; 
+        }
+
+        .canvas-container {
+            position: relative;
+            background-color: #ffffff;
+            aspect-ratio: 1 / 1.4142; /* A4 Ratio */
+            width: 100%;
+            max-width: 800px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+            background-repeat: no-repeat;
+            background-position: center;
+            flex-shrink: 0;
+            
+            border: 3px solid transparent;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .canvas-container.active-page {
+            border-color: #007bff;
+            box-shadow: 0 0 20px rgba(0, 123, 255, 0.4);
+        }
+
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            touch-action: none; 
+            cursor: crosshair;
+        }
+
+        /* Print Container */
+        #print-wrapper {
+            display: none;
+        }
+
+        /* Print Styles */
+        @media print {
+            .toolbar, .workspace {
+                display: none !important;
+            }
+            body, html {
+                height: 100%; 
+                margin: 0;
+                padding: 0;
+                background-color: #ffffff;
+                display: block;
+            }
+            #print-wrapper {
+                display: block !important;
+                margin: 0;
+                padding: 0;
+            }
+            .print-page {
+                display: block;
+                width: 100%;
+                max-height: 100vh; 
+                object-fit: contain;
+                break-after: page; 
+                page-break-after: always;
+                margin: 0;
+                padding: 0;
+            }
+            .print-page:last-child {
+                break-after: auto;
+                page-break-after: auto;
+            }
+            @page { 
+                margin: 0; 
+                size: A4 portrait; 
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="print-wrapper"></div>
+
+    <div class="toolbar">
+        <div class="toolbar-group">
+            <button id="add-page-btn" class="btn-warning"><b>+ Add Page</b></button>
+        </div>
+
+        <div class="toolbar-group">
+            <label for="bg-upload"><strong>Background:</strong></label>
+            <input type="file" id="bg-upload" accept="image/*">
+            <select id="bg-mode">
+                <option value="cover">Fill Area</option>
+                <option value="contain">Fit to Page</option>
+            </select>
+            <button id="remove-bg-btn" class="btn-secondary">Remove</button>
+        </div>
+        
+        <div class="toolbar-group">
+            <strong>Tools:</strong>
+            <button id="pen-btn" class="btn-tool active">Pen</button>
+            <input type="color" id="color-picker" value="#000000" title="Change Pen Color">
+            <button id="eraser-btn" class="btn-tool">Eraser</button>
+            
+            <label for="brush-size" style="margin-left: 10px;">Size:</label>
+            <input type="range" id="brush-size" min="1" max="50" value="3">
+        </div>
+
+        <div class="toolbar-group">
+            <button id="clear-btn" style="background-color: #dc3545;">Clear Notes</button>
+        </div>
+
+        <div class="toolbar-group">
+            <button id="save-btn" class="btn-success">Save Image</button>
+            <button id="print-btn" class="btn-secondary">Print/PDF</button>
+        </div>
+    </div>
+
+    <div class="workspace" id="workspace"></div>
+
+    <script>
+        const A4_WIDTH = 1240;
+        const A4_HEIGHT = 1754;
+
+        // Toolbar Elements
+        const colorPicker = document.getElementById('color-picker');
+        const brushSize = document.getElementById('brush-size');
+        const clearBtn = document.getElementById('clear-btn');
+        const bgUpload = document.getElementById('bg-upload');
+        const bgModeSelect = document.getElementById('bg-mode');
+        const removeBgBtn = document.getElementById('remove-bg-btn');
+        const saveBtn = document.getElementById('save-btn');
+        const printBtn = document.getElementById('print-btn');
+        const addPageBtn = document.getElementById('add-page-btn');
+        const workspace = document.getElementById('workspace');
+        const printWrapper = document.getElementById('print-wrapper');
+        
+        // Tool Buttons
+        const penBtn = document.getElementById('pen-btn');
+        const eraserBtn = document.getElementById('eraser-btn');
+
+        // Global State
+        let pages = []; 
+        let activePageIndex = -1; 
+        let currentTool = 'pen'; // Can be 'pen' or 'eraser'
+        
+        // Drawing State
+        let isDrawing = false;
+        let activeCtx = null;
+        let lastX = 0;
+        let lastY = 0;
+
+        // --- Tool Selection Logic ---
+        function setTool(tool) {
+            currentTool = tool;
+            if (tool === 'pen') {
+                penBtn.classList.add('active');
+                eraserBtn.classList.remove('active');
+            } else {
+                eraserBtn.classList.add('active');
+                penBtn.classList.remove('active');
+            }
+        }
+
+        penBtn.addEventListener('click', () => setTool('pen'));
+        eraserBtn.addEventListener('click', () => setTool('eraser'));
+        
+        // Auto-switch to pen if the user changes the color
+        colorPicker.addEventListener('change', () => setTool('pen'));
+
+        // --- Active Page Logic ---
+        function setActivePage(index) {
+            if (activePageIndex === index) return;
+            activePageIndex = index;
+            
+            pages.forEach((page, i) => {
+                if (i === index) {
+                    page.container.classList.add('active-page');
+                    bgModeSelect.value = page.bgMode; 
+                } else {
+                    page.container.classList.remove('active-page');
+                }
+            });
+        }
+
+        // --- Core Page Generation Logic ---
+        function createNewPage() {
+            const index = pages.length;
+            const container = document.createElement('div');
+            container.className = 'canvas-container';
+
+            const canvas = document.createElement('canvas');
+            canvas.width = A4_WIDTH;
+            canvas.height = A4_HEIGHT;
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+            container.appendChild(canvas);
+            workspace.appendChild(container);
+
+            const pageObj = { 
+                container, 
+                canvas, 
+                ctx,
+                bgUrl: null,
+                bgImageObj: null,
+                bgMode: 'cover' 
+            };
+            pages.push(pageObj);
+
+            attachEventsToCanvas(canvas, ctx, index);
+            container.addEventListener('pointerdown', () => setActivePage(index));
+            setActivePage(index);
+            
+            setTimeout(() => {
+                container.scrollIntoView({ behavior: 'smooth', block: 'end' });
+            }, 50);
+        }
+
+        createNewPage();
+        addPageBtn.addEventListener('click', createNewPage);
+
+        // --- Drawing Logic ---
+        function getPointerPos(e, canvas) {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            return {
+                x: (e.clientX - rect.left) * scaleX,
+                y: (e.clientY - rect.top) * scaleY
+            };
+        }
+
+        function setDrawingStyle(ctx) {
+            ctx.lineWidth = brushSize.value * 2; 
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            if (currentTool === 'eraser') {
+                // Eraser mode: Removes pixels to show the background underneath
+                ctx.globalCompositeOperation = 'destination-out';
+                ctx.strokeStyle = "rgba(0,0,0,1)"; 
+            } else {
+                // Pen mode: Draws normally
+                ctx.globalCompositeOperation = 'source-over';
+                ctx.strokeStyle = colorPicker.value;
+            }
+        }
+
+        function attachEventsToCanvas(canvas, ctx, index) {
+            canvas.addEventListener('pointerdown', (e) => {
+                setActivePage(index); 
+                isDrawing = true;
+                activeCtx = ctx;
+                const pos = getPointerPos(e, canvas);
+                lastX = pos.x;
+                lastY = pos.y;
+                
+                setDrawingStyle(activeCtx);
+                activeCtx.beginPath();
+                activeCtx.arc(lastX, lastY, activeCtx.lineWidth / 2, 0, Math.PI * 2);
+                
+                if (currentTool === 'eraser') {
+                    activeCtx.fillStyle = "rgba(0,0,0,1)";
+                } else {
+                    activeCtx.fillStyle = colorPicker.value;
+                }
+                
+                activeCtx.fill();
+                canvas.setPointerCapture(e.pointerId);
+            });
+
+            canvas.addEventListener('pointermove', (e) => {
+                if (!isDrawing || activeCtx !== ctx) return;
+                const pos = getPointerPos(e, canvas);
+
+                setDrawingStyle(activeCtx);
+                activeCtx.beginPath();
+                activeCtx.moveTo(lastX, lastY);
+                activeCtx.lineTo(pos.x, pos.y);
+                activeCtx.stroke();
+
+                lastX = pos.x;
+                lastY = pos.y;
+            });
+
+            canvas.addEventListener('pointerup', (e) => {
+                isDrawing = false;
+                activeCtx = null;
+                canvas.releasePointerCapture(e.pointerId);
+            });
+
+            canvas.addEventListener('pointercancel', () => {
+                isDrawing = false;
+                activeCtx = null;
+            });
+        }
+
+        // --- Background Handling ---
+        bgUpload.addEventListener('change', (e) => {
+            if (activePageIndex === -1) return; 
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    const activePage = pages[activePageIndex]; 
+                    activePage.bgUrl = event.target.result;
+                    activePage.bgImageObj = new Image();
+                    activePage.bgImageObj.onload = () => {
+                        activePage.container.style.backgroundImage = `url(${activePage.bgUrl})`;
+                        activePage.container.style.backgroundSize = activePage.bgMode;
+                    };
+                    activePage.bgImageObj.src = activePage.bgUrl;
+                };
+                reader.readAsDataURL(file);
+            }
+            e.target.value = ''; 
+        });
+
+        bgModeSelect.addEventListener('change', (e) => {
+            if (activePageIndex === -1) return;
+            const activePage = pages[activePageIndex];
+            activePage.bgMode = e.target.value;
+            if (activePage.bgUrl) {
+                activePage.container.style.backgroundSize = activePage.bgMode;
+            }
+        });
+
+        removeBgBtn.addEventListener('click', () => {
+            if (activePageIndex === -1) return;
+            const activePage = pages[activePageIndex];
+            activePage.bgUrl = null;
+            activePage.bgImageObj = null;
+            activePage.container.style.backgroundImage = 'none';
+        });
+
+        clearBtn.addEventListener('click', () => {
+            if(confirm("Are you sure you want to clear ink from ALL pages?")) {
+                pages.forEach(page => {
+                    page.ctx.clearRect(0, 0, A4_WIDTH, A4_HEIGHT);
+                });
+            }
+        });
+
+        // --- Export & Render Logic ---
+        function getMergedImageCanvas(page) {
+            const exportCanvas = document.createElement('canvas');
+            exportCanvas.width = A4_WIDTH;
+            exportCanvas.height = A4_HEIGHT;
+            const exportCtx = exportCanvas.getContext('2d');
+
+            exportCtx.fillStyle = '#ffffff';
+            exportCtx.fillRect(0, 0, A4_WIDTH, A4_HEIGHT);
+
+            if (page.bgImageObj) {
+                const imgRatio = page.bgImageObj.width / page.bgImageObj.height;
+                const canvasRatio = A4_WIDTH / A4_HEIGHT;
+                let drawW, drawH, drawX, drawY;
+
+                if (page.bgMode === 'cover') {
+                    if (imgRatio > canvasRatio) {
+                        drawH = A4_HEIGHT;
+                        drawW = page.bgImageObj.width * (A4_HEIGHT / page.bgImageObj.height);
+                        drawX = (A4_WIDTH - drawW) / 2;
+                        drawY = 0;
+                    } else {
+                        drawW = A4_WIDTH;
+                        drawH = page.bgImageObj.height * (A4_WIDTH / page.bgImageObj.width);
+                        drawX = 0;
+                        drawY = (A4_HEIGHT - drawH) / 2;
+                    }
+                } else { 
+                    if (imgRatio > canvasRatio) {
+                        drawW = A4_WIDTH;
+                        drawH = page.bgImageObj.height * (A4_WIDTH / page.bgImageObj.width);
+                        drawX = 0;
+                        drawY = (A4_HEIGHT - drawH) / 2;
+                    } else {
+                        drawH = A4_HEIGHT;
+                        drawW = page.bgImageObj.width * (A4_HEIGHT / page.bgImageObj.height);
+                        drawX = (A4_WIDTH - drawW) / 2;
+                        drawY = 0;
+                    }
+                }
+                exportCtx.drawImage(page.bgImageObj, drawX, drawY, drawW, drawH);
+            }
+
+            exportCtx.drawImage(page.canvas, 0, 0);
+            return exportCanvas;
+        }
+
+        saveBtn.addEventListener('click', () => {
+            const finalCanvas = document.createElement('canvas');
+            finalCanvas.width = A4_WIDTH;
+            finalCanvas.height = A4_HEIGHT * pages.length;
+            const finalCtx = finalCanvas.getContext('2d');
+
+            pages.forEach((page, index) => {
+                const mergedPage = getMergedImageCanvas(page);
+                finalCtx.drawImage(mergedPage, 0, index * A4_HEIGHT);
+            });
+
+            const link = document.createElement('a');
+            link.download = 'My-Notes.png';
+            link.href = finalCanvas.toDataURL('image/png');
+            link.click();
+        });
+
+        printBtn.addEventListener('click', () => {
+            printWrapper.innerHTML = '';
+            pages.forEach((page) => {
+                const mergedPage = getMergedImageCanvas(page);
+                const img = document.createElement('img');
+                img.className = 'print-page';
+                img.src = mergedPage.toDataURL('image/png');
+                printWrapper.appendChild(img);
+            });
+            setTimeout(() => {
+                window.print();
+            }, 300);
+        });
+    </script>
+</body>
+</html>
